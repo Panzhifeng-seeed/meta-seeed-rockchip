@@ -27,8 +27,9 @@ the BSP recipe layout. It requires these layers:
 The board recipes intentionally pin the vendor source revisions used by the
 supported machines:
 
-- Linux: `armbian/linux-rockchip`, branch `rk-6.1-rkr7.2`, revision
-  `5ef479b1070b9d74dcefce859826176ce0eb5fe1`
+- Linux: `armbian/linux-rockchip`, branch `rk-6.12-rkr1.1`, revision
+  `45cea72b744f9143fc6195e1195eadc7c5b40fa7` (the reComputer board DTS and
+  overlays ship in the kernel tree itself)
 - U-Boot: `radxa/u-boot`, branch `next-dev-v2024.10`, revision
   `39cd993e5d6296635438e84f4576b3a9bf76f86e`
 
