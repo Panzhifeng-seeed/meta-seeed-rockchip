@@ -15,6 +15,10 @@
 LICENSE = "Apache-2.0"
 # Prebuilt debs carry no license text; verify against the standard text.
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
+# librkaiq.so NEEDs libdrm.so.2 (matches the deb's own Depends); the shlib
+# auto-RDEPENDS pass does not fire for the prebuilt unversioned .so files,
+# and wrynose packages the libdrm library under the "libdrm" name.
+RDEPENDS:${PN} += "libdrm"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
@@ -63,6 +67,10 @@ do_install() {
     install -d ${D}${systemd_system_unitdir}
     mv ${D}/lib/systemd/system/rkaiq_3A.service ${D}${systemd_system_unitdir}/
     rm -rf ${D}/lib
+
+    # The extracted payload carries the build user's uid; packaging QA
+    # rejects files owned by an unknown user, so claim root.
+    chown -R root:root ${D}
 }
 
 FILES:${PN}-server = " \
@@ -71,6 +79,10 @@ FILES:${PN}-server = " \
 "
 FILES:${PN}-iqfiles = "${sysconfdir}/iqfiles/"
 FILES:${PN} = "${libdir} ${datadir}"
+# The deb ships real (unversioned) .so files; keep them in ${PN} by
+# stopping the default -dev glob (which precedes ${PN} in PACKAGES)
+# from claiming them - otherwise the dev-elf/dev-deps QA checks fire.
+FILES:${PN}-dev = "${includedir}"
 
 # Prebuilt with Seeed's toolchain, not this build's flags.
 INSANE_SKIP:${PN} += "ldflags"

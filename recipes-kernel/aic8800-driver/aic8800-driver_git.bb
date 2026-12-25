@@ -24,6 +24,7 @@ SRC_URI = "git://github.com/radxa-pkg/aic8800.git;protocol=https;nobranch=1;subp
            file://0001-fix-sdio-firmware-path.patch \
            file://0002-fix-sdio-per-chip-firmware-path.patch \
            file://0003-quiet-default-loglevel.patch \
+           file://0004-build-against-the-6.12-kernel-include-vmalloc-h.patch \
            "
 SRCREV = "516e3b087763d80c44f5e3b6d2dd63e0d925c91d"
 
