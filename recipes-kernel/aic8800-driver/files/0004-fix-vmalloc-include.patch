@@ -1,0 +1,17 @@
+Include <linux/vmalloc.h> explicitly; newer kernel headers no longer pull
+it in transitively and the vfree call sites stop compiling.
+
+Upstream-Status: Backport [radxa-pkg debian/patches fix-vmalloc-not-include]
+
+diff --git a/aic8800_bsp/aicsdio.h b/aic8800_bsp/aicsdio.h
+--- a/aic8800_bsp/aicsdio.h
++++ b/aic8800_bsp/aicsdio.h
+@@ -13,6 +13,7 @@
+ #include <linux/skbuff.h>
+ #include <linux/if_ether.h>
+ #include <linux/ieee80211.h>
+ #include <linux/semaphore.h>
++#include <linux/vmalloc.h>
+ #include "aic_bsp_driver.h"
+ 
+ #define AICBSP_SDIO_NAME                "aicbsp_sdio"
