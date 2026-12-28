@@ -64,9 +64,17 @@ do_kernel_configme:prepend() {
 }
 
 # Install the uboot-extlinux-config class output where U-Boot's distro boot
-# expects it; the kernel package owns /boot, so claim the directory.
+# expects it; the kernel package owns /boot, so claim the directory.  Panthor
+# (RK3588, panthor-gpu overlay) needs the CSF firmware committed in the tree.
 do_install:append() {
     install -d ${D}/boot/extlinux
     install -m 0644 ${B}/extlinux.conf ${D}/boot/extlinux/extlinux.conf
+    install -d ${D}${nonarch_base_libdir}/firmware/arm/mali/arch10.8
+    install -m 0644 ${S}/drivers/gpu/arm/bifrost/mali_csffw.bin \
+        ${D}${nonarch_base_libdir}/firmware/arm/mali/arch10.8/mali_csffw.bin
 }
+# The CSF firmware rides kernel-modules: the balena images pull
+# kernel-modules (MACHINE_EXTRA_RRECOMMENDS) but not the base kernel
+# package, so a FILES under ${KERNEL_PACKAGE_NAME} never reaches them.
 FILES:${KERNEL_PACKAGE_NAME} += "/boot/extlinux"
+FILES:${KERNEL_PACKAGE_NAME}-modules += "${nonarch_base_libdir}/firmware/arm/mali"
