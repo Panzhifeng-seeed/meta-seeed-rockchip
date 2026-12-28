@@ -1,5 +1,4 @@
-# Common definition for the Seeed reComputer vendor Linux kernel; each
-# machine appends its own config delta via SRC_URI:append:recomputer-*.
+# Common definition for the Seeed reComputer vendor Linux kernel.
 
 SUMMARY = "Seeed reComputer vendor Linux kernel (Armbian rk-6.12-rkr1.1)"
 DESCRIPTION = "Linux 6.12 vendor kernel for the Seeed reComputer DevKits, \
@@ -19,29 +18,18 @@ COMPATIBLE_MACHINE = "^recomputer-"
 # DTS/overlays and 6.12 API adaptations are merged upstream here.
 SRC_URI = "git://github.com/armbian/linux-rockchip.git;protocol=https;branch=rk-6.12-rkr1.1 \
     file://rk35xx-vendor-next.cfg \
-    file://recomputer-hardware.cfg \
 "
 SRCREV = "45cea72b744f9143fc6195e1195eadc7c5b40fa7"
 
 PV = "6.12+armbian-rkr1.1"
 KERNEL_VERSION_SANITY_SKIP = "1"
 
-# Kernel configuration mirrors Armbian: armbian_defconfig plus the rk35xx
-# vendor fragment; later fragments only raise =m selections to =y.
+# Kernel configuration mirrors Armbian: armbian_defconfig plus the single
+# shared rk35xx vendor fragment.
 # KCONFIG_MODE must stay alldefconfig (allnoconfig fallback silences TTY).
 KBUILD_DEFCONFIG = "armbian_defconfig"
 KCONFIG_MODE = "alldefconfig"
 KERNEL_IMAGETYPE = "Image"
-
-# KERNEL_DEVICETREE stays per machine so a future board cannot silently
-# inherit another's DTB; the vendor tree builds all DTBs and overlays from
-# its own Makefile lists.  Per-machine additions: board config delta only.
-SRC_URI:append:recomputer-rk3588-devkit = " \
-    file://recomputer-rk3588-extra.cfg \
-"
-SRC_URI:append:recomputer-rk3576-devkit = " \
-    file://recomputer-rk3576-extra.cfg \
-"
 
 # Wrynose's buildpaths QA scans these generated sources, which embed the
 # absolute kernel-source path; rewrite it so linux-*-src stays relocatable.
