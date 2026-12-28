@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Seeed reComputer RK3576 Dev Kit — U-Boot specifics for the v5 tree.
+ *
+ * The SoC-level rk3576-u-boot.dtsi (vendor) is appended after the board DTS
+ * by the automatic -u-boot.dtsi mechanism; include it here so the overrides
+ * below come after it (dtc merge: last writer wins).
+ */
+
+#include "rk3576-u-boot.dtsi"
+
+/ {
+	adc-keys {
+		volumeup-key {
+			/*
+			 * A press shorts ch1 to GND through the button
+			 * (~0.02 V on this board; released ~VREF), so the
+			 * SoC u-boot.dtsi EVB default (1750 uV) sits BELOW
+			 * the press voltage and a press would never register.
+			 *
+			 * The u-boot button-adc driver (Samsung) does NOT use
+			 * mainline "pressed when < press-threshold" semantics:
+			 * with a single subnode it centers a window on the
+			 * threshold — min = threshold - 75000, max = threshold
+			 * + 75000 (volt_margin 150000 div 2). At 100000 uV the
+			 * window is [25000, 175000) uV and a measured press of
+			 * ~20 mV falls below min ("boot mode: None"). 75000 uV
+			 * makes the window [0, 150000): the press registers,
+			 * VREF + noise rejects, tolerant of contact drift.
+			 */
+			press-threshold-microvolt = <75000>;
+		};
+	};
+};
+
+/* SFC pin mux for the SPL's SPI NOR reads (see rk3588 fspim2_pins). */
+&fspi0_pins {
+	bootph-pre-ram;
+	bootph-some-ram;
+};
+
+&fspi0_csn0 {
+	bootph-pre-ram;
+	bootph-some-ram;
+};
+
+&sfc0 {
+	flash@0 {
+		/*
+		 * The SoC dtsi declares flash@0 with the vendor "spi-nand"
+		 * compatible and 80 MHz; this board carries a SPI NOR. Write
+		 * the correct compatible back so the mainline SPL SPI probe
+		 * (SPL_SPI_LOAD) identifies it, and keep the 50 MHz limit
+		 * from the board DTS.
+		 */
+		compatible = "jedec,spi-nor";
+		spi-max-frequency = <50000000>;
+	};
+	flash@1 {
+		/*
+		 * The SPL binds this SoC-level NOR node at 80 MHz and tunes the
+		 * SFC at 74 MHz; the driver only re-tunes above the 50 MHz DLL
+		 * threshold, so the SPL's tuning window would survive into the
+		 * 50 MHz proper stage and corrupt JEDEC reads. Cap it at the
+		 * board-DTS 50 MHz so every stage runs the SFC in DLL bypass.
+		 */
+		spi-max-frequency = <50000000>;
+	};
+};

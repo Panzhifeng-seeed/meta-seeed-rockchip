@@ -1,0 +1,147 @@
+From: Seeed Rockchip BSP
+Subject: [PATCH] rockchip: select the DTB at boot from the board ID EEPROM
+
+The reComputer DevKits carry an AT24C256 EEPROM on i2c4 (chip address
+0x57) that Seeed programs with a 6-byte "rk35xx" ASCII signature, a
+4-byte board code ("00A0" = reComputer RK3576 DevKit, "00B0" =
+reComputer RK3588 DevKit) and the serial number.  Early production
+boards ship the EEPROM unprogrammed (reads as 0xff), so every failure
+path has to keep booting the build-time default.
+
+Add a seeed_eeprom_detect environment script that verifies the
+signature and the board code and sets ${board_dtb}, which the extlinux
+FDT directive consumes through the macro expansion of the preceding
+patch.  Each SoC common header declares its own default DTB and board
+code: an image only accepts the code of a board whose SoC matches the
+image, so a code of another SoC (or an unknown one) falls back to the
+default instead of naming a DTB the image does not carry.  The
+reference adaptation keeps the same logic in its boot.scr script; this
+stack has no script layer, so the detection lives in the environment
+instead.
+
+The detection runs exactly once per boot; the standalone BSP boot flow
+runs it from CONFIG_PREBOOT (set in the defconfig) via the
+seeed_eeprom_boot wrapper.  Balena builds compile the resin environment
+into the default environment (${resin_env_file} exists), so the wrapper
+defers to the resin environment injection point instead (see
+env_resin.h): that is where extra_uEnv.txt - and with it the
+seeed_eeprom_dtb_select user switch - has already been imported, so an
+"off" there means no read, no console output and the default DTB, and
+the "on" path logs once instead of twice.
+
+The detection clobbers the ${fdtoverlay_addr_r}, ${pxefile_addr_r} and
+${scriptaddr} scratch buffers, whose contents are reload-ready only
+before the distro boot commands start; both hook points run there.
+
+Upstream-Status: Pending
+---
+diff --git a/include/configs/rk3576_common.h b/include/configs/rk3576_common.h
+index 6781f43e..61a78da8 100644
+--- a/include/configs/rk3576_common.h
++++ b/include/configs/rk3576_common.h
+@@ -9,6 +9,7 @@
+ #define CFG_CPUID_OFFSET	0xa
+ 
+ #include "rockchip-common.h"
++#include <configs/seeed_eeprom_env.h>
+ 
+ #define CFG_IRAM_BASE			0x3ff80000
+ 
+@@ -58,6 +59,10 @@
+ 	"fdtfile=" CONFIG_DEFAULT_FDT_FILE "\0"	\
+ 	ENV_MEM_LAYOUT_SETTINGS		\
+ 	ROCKCHIP_DEVICE_SETTINGS	\
+-	"boot_targets=" BOOT_TARGETS "\0"
++	"boot_targets=" BOOT_TARGETS "\0" \
++	/* DTB picked from the board ID EEPROM (see seeed_eeprom_env.h): */ \
++	"seeed_default_dtb=rk3576-recomputer-rk3576-devkit.dtb\0" \
++	"seeed_eeprom_own_code=0x30413030\0" \
++	SEEED_EEPROM_DTB_SELECT_ENV
+ 
+ #endif /* __CONFIG_RK3576_COMMON_H */
+diff --git a/include/configs/rk3588_common.h b/include/configs/rk3588_common.h
+index c14bd3ad..8c4e898e 100644
+--- a/include/configs/rk3588_common.h
++++ b/include/configs/rk3588_common.h
+@@ -8,6 +8,7 @@
+ #define __CONFIG_RK3588_COMMON_H
+ 
+ #include "rockchip-common.h"
++#include <configs/seeed_eeprom_env.h>
+ 
+ /* Headerless ports fallback; rk3576_common.h has the same. */
+ #ifndef ROCKCHIP_DEVICE_SETTINGS
+@@ -55,7 +56,11 @@
+ 	"partitions=" PARTS_DEFAULT	\
+ 	ENV_MEM_LAYOUT_SETTINGS		\
+ 	ROCKCHIP_DEVICE_SETTINGS	\
+-	"boot_targets=" BOOT_TARGETS "\0"
++	"boot_targets=" BOOT_TARGETS "\0" \
++	/* DTB picked from the board ID EEPROM (see seeed_eeprom_env.h): */ \
++	"seeed_default_dtb=rk3588-recomputer-rk3588-devkit.dtb\0" \
++	"seeed_eeprom_own_code=0x30423030\0" \
++	SEEED_EEPROM_DTB_SELECT_ENV
+ 
+ 
+ #define GICD_BASE                       0xfe600000
+diff --git a/include/configs/seeed_eeprom_env.h b/include/configs/seeed_eeprom_env.h
+new file mode 100644
+index 00000000..452b4520
+--- /dev/null
++++ b/include/configs/seeed_eeprom_env.h
+@@ -0,0 +1,55 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * DTB selection from the board ID EEPROM (AT24C256 on i2c4 chip 0x57,
++ * "rk35xx" signature + "00A0"/"00B0" code; failures keep
++ * ${seeed_default_dtb}).  Runs from PREBOOT or the resin env injection.
++ */
++#ifndef __SEEED_EEPROM_ENV_H
++#define __SEEED_EEPROM_ENV_H
++
++#define SEEED_EEPROM_DTB_SELECT_ENV \
++	"seeed_eeprom_dtb_select=on\0" \
++	/* Balena builds carry the resin environment (${resin_env_file}); \
++	 * their authoritative detection point is the resin environment \
++	 * injection, which runs after extra_uEnv.txt is imported. */ \
++	"seeed_eeprom_boot=" \
++		"if test -n \"${resin_env_file}\"; then; " \
++			"else run seeed_eeprom_detect; fi\0" \
++	"seeed_eeprom_probe=" \
++		"setenv ee_match 0; " \
++		"mw.l ${pxefile_addr_r} 0x35336b72; " \
++		"mw.w ${scriptaddr} 0x7878; " \
++		"if i2c read 0x57 0x0.2 4 ${fdtoverlay_addr_r}; then " \
++			"if cmp.b ${fdtoverlay_addr_r} ${pxefile_addr_r} 4; then " \
++				"if i2c read 0x57 0x4.2 2 ${fdtoverlay_addr_r}; then " \
++					"if cmp.b ${fdtoverlay_addr_r} ${scriptaddr} 2; then " \
++						"setenv ee_match 1; " \
++					"fi; " \
++				"fi; " \
++			"fi; " \
++		"fi\0" \
++	"seeed_eeprom_detect=" \
++		"setenv board_dtb ${seeed_default_dtb}; " \
++		"if test \"${seeed_eeprom_dtb_select}\" = \"on\"; then " \
++			"if i2c dev 4; then " \
++				"run seeed_eeprom_probe; " \
++				"if test \"${ee_match}\" = \"1\"; then " \
++					"if i2c read 0x57 0x6.2 4 ${fdtoverlay_addr_r}; then " \
++						"mw.l ${pxefile_addr_r} ${seeed_eeprom_own_code}; " \
++						"if cmp.b ${fdtoverlay_addr_r} ${pxefile_addr_r} 4; then " \
++							"echo \"EEPROM: board code accepted, DTB ${board_dtb}\"; " \
++						"else " \
++							"echo \"EEPROM: board code not for this SoC, DTB ${board_dtb}\"; " \
++						"fi; " \
++					"else " \
++						"echo \"EEPROM: board code read failed, DTB ${board_dtb}\"; " \
++					"fi; " \
++				"else " \
++					"echo \"EEPROM: signature not found, DTB ${board_dtb}\"; " \
++				"fi; " \
++			"else " \
++				"echo \"EEPROM: i2c4 unavailable, DTB ${board_dtb}\"; " \
++			"fi; " \
++		"fi\0"
++
++#endif /* __SEEED_EEPROM_ENV_H */

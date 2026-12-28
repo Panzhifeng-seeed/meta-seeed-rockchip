@@ -1,0 +1,73 @@
+From: Seeed Rockchip BSP
+Subject: [PATCH] pxe: expand environment macros in FDT and FDTOVERLAYS directives
+
+boot/pxe_utils.c runs the APPEND directive through
+cli_simple_process_macros() but uses the FDT file name and the
+FDTOVERLAYS list exactly as they were parsed.  A board that picks its
+device tree at boot time - e.g. from a board ID EEPROM, so that one
+extlinux.conf on a read-only rootfs serves several board variants of
+the same SoC - or wants the overlay list to come from its boot
+environment cannot express that as ${...}: the literal text is handed
+to the loader as a file name, and boots fail with "Skipping ... for
+failure retrieving FDT" or log "Failed loading overlay
+${fdtoverlays}".
+
+Expand both directives the same way APPEND is expanded.  An undefined
+variable expands to the empty string, and the loaders already skip
+missing FDTs and empty overlay entries, so boards that never set the
+variables keep their previous behavior.  This parser is shared by the
+sysboot command and the bootstd extlinux bootmeth, so both paths
+expand.  (Carried over from this layer's retired patches for the
+previous radxa next-dev-v2024.10 tree, where the same change lived in
+cmd/pxe.c; upstream's 2017.09 pxe has no fdtoverlay support at all.)
+
+Upstream-Status: Pending
+---
+diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
+index 82f217aa..27f0d32f 100644
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -351,13 +351,19 @@ static void label_boot_kaslrseed(void)
+ static void label_boot_fdtoverlay(struct pxe_context *ctx,
+ 				  struct pxe_label *label)
+ {
+-	char *fdtoverlay = label->fdtoverlays;
++	char fdtoverlay_buf[CONFIG_SYS_CBSIZE];
++	char *fdtoverlay = fdtoverlay_buf;
+ 	struct fdt_header *working_fdt;
+ 	char *fdtoverlay_addr_env;
+ 	ulong fdtoverlay_addr;
+ 	ulong fdt_addr;
+ 	int err;
+ 
++	/* Expand ${...} like APPEND: the overlay list can come from the
++	 * environment, and an unset variable applies nothing. */
++	cli_simple_process_macros(label->fdtoverlays, fdtoverlay_buf,
++				  sizeof(fdtoverlay_buf));
++
+ 	/* Get the main fdt and map it */
+ 	fdt_addr = hextoul(env_get("fdt_addr_r"), NULL);
+ 	working_fdt = map_sysmem(fdt_addr, 0);
+@@ -597,13 +603,19 @@ static int label_boot(struct pxe_context *ctx, struct pxe_label *label)
+ 	} else if (bootm_argv[3]) {
+ 		char *fdtfile = NULL;
+ 		char *fdtfilefree = NULL;
++		/* Expand ${...} like APPEND: the FDT file name can come from
++		 * the environment (e.g. picked at boot from a board ID
++		 * EEPROM), so one extlinux.conf serves board variants. */
++		char fdt_buf[CONFIG_SYS_CBSIZE];
+ 
+ 		if (label->fdt) {
++			cli_simple_process_macros(label->fdt, fdt_buf,
++						  sizeof(fdt_buf));
+ 			if (IS_ENABLED(CONFIG_SUPPORT_PASSING_ATAGS)) {
+-				if (strcmp("-", label->fdt))
+-					fdtfile = label->fdt;
++				if (strcmp("-", fdt_buf))
++					fdtfile = fdt_buf;
+ 			} else {
+-				fdtfile = label->fdt;
++				fdtfile = fdt_buf;
+ 			}
+ 		} else if (label->fdtdir) {
+ 			char *f1, *f2, *f3, *f4, *slash;

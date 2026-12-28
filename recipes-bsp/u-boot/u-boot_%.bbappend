@@ -1,156 +1,91 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
-SRC_URI = "git://github.com/radxa/u-boot.git;protocol=https;branch=next-dev-v2024.10"
-SRCREV = "39cd993e5d6296635438e84f4576b3a9bf76f86e"
-LIC_FILES_CHKSUM = "file://Licenses/README;md5=a2c678cfd4a4d97135585cad908541c6"
+# Rockchip v5 lineage (U-Boot 2025.04 base + vendor commits); patch-set
+# provenance and numbering notes live in docs/6.12_Update_README.md.
+SRC_URI = "git://github.com/rockchip-linux/u-boot.git;protocol=https;nobranch=1"
+SRCREV = "18e35f2e75dd2c97c704c8a52ee9bffeef239165"
+LIC_FILES_CHKSUM = "file://Licenses/README;md5=2ca5f2c35c8cc335f0a19756634782f1"
 
 SRC_URI:append = " \
+    file://0001-mac-from-eeprom.patch \
+    file://0003-rockchip-select-binman-when-spl-enabled.patch \
+    file://0004-dts-keep-the-control-dtb-unstripped.patch \
+    file://0005-image-board-accept-zero-terminated-script-size-table.patch \
+    file://0006-rockchip-boot-targets-production-order.patch \
+    file://0007-part-guard-by-name-scan-against-null-get_info.patch \
+    file://0008-rockchip-bootdev-anchor-env-to-OS-boot-disk.patch \
+    file://0009-mmc-dw_mmc-fix-the-rk3576-spl-sd-fit-load.patch \
+    file://0010-rockchip-rk3588-default-sys-config-name.patch \
+    file://0011-rockchip-rk3588-fix-fdtoverlay-addr-collision.patch \
+    file://0012-rockchip-dtsi-declare-pcie2x1l1-before-pcie3x4.patch \
+    file://0013-pxe-expand-fdt-and-fdtoverlays-macros.patch \
+    file://0014-seeed-eeprom-dtb-select-env.patch \
+    file://0015-binman-use-importlib-resources.patch \
     file://${MACHINE}_defconfig \
+    file://${MACHINE}-usbplug_defconfig \
     file://${RK_SOC_FAMILY}-${MACHINE}.dts \
-    file://${RK_SOC_FAMILY}-maskrom.ini \
-    file://0001-fs-fat-fix-wrong-casting-to-unsigned-value-of-sect_t.patch \
-    file://0002-rk3588-charge-animation-initialize-status.patch \
-    file://0003-rockchip-use-python3-for-fit-generator.patch \
-    file://0005-rkflash-sfc-unaligned-write.patch \
-    file://0007-fit-restore-optee-node.patch \
-    file://0008-spi-nor-ids-carry-zbit-entries.patch \
-    file://0009-nvme-scan-pci-before-probe.patch \
-    file://0013-pxe-expand-fdtoverlays-macros.patch \
-    file://0014-pxe-expand-fdt-macros.patch \
-    file://0015-seeed-eeprom-dtb-select-env.patch \
+    file://${RK_SOC_FAMILY}-${MACHINE}-u-boot.dtsi \
 "
 SRC_URI:append:rk3588 = " \
-    file://0010-rk3588-sdhci-reset.patch \
-    file://0011-rk3588-sdhci-enable-clocks.patch \
-    file://0012-rk3588-sdhci-mux-emmc-pads.patch \
-"
-SRC_URI:append:rk3576 = " \
-    file://rk3576-usbplug-board.config \
-    file://0004-rk3576-usbplug-guard-scsi-bootdev.patch \
-    file://0006-usbplug-defconfig-spi-flash-vendors.patch \
+    file://rk3588-maskrom.ini \
 "
 
-# Firmware and loader tooling come from the pinned official rkbin recipe;
-# the Rockchip FIT generator consumes them from fixed file names in its
-# working directory, so keep the source paths explicit to stay tied to
-# the pinned rkbin deployment rather than a moving fetch.
+# Firmware and the boot_merger tool come from the pinned official rkbin
+# recipe; the build consumes them from fixed names in the deploy dir.
 BL31 = "${DEPLOY_DIR_IMAGE}/bl31-${RK_SOC_FAMILY}.elf"
-RK_TEE = "${DEPLOY_DIR_IMAGE}/tee-${RK_SOC_FAMILY}.bin"
+ROCKCHIP_TPL = "${DEPLOY_DIR_IMAGE}/ddr-${RK_SOC_FAMILY}.bin"
+# Passed as make vars: the v5 binman invocation consumes them via
+# -a atf-bl31-path / -a rockchip-tpl-path.
+UBOOT_MAKE_OPTS = "BL31=${BL31} ROCKCHIP_TPL=${ROCKCHIP_TPL}"
 RK_BOOT_MERGER = "${DEPLOY_DIR_IMAGE}/boot_merger"
+RK_USBPLUG = "${WORKDIR}/usbplug-build/usbplug.bin"
 do_compile[depends] += "rockchip-rkbin:do_deploy"
-# RK3588 uses the rkbin prebuilt usbplug; RK3576 rebuilds CODE472 from
-# this tree instead (see do_compile): the prebuilt (v1.04) runs UFS link
-# training before serving USB (~20 s of UIC timeouts, which makes
-# `upgrade_tool db` fail) and does not know the board NOR's ZBIT
-# ZB25LQ128 JEDEC id.  Seeed's integration compiles the plug from
-# source for the same reasons (RK_COMPILE_USBPLUG=yes).
-RK_USBPLUG:rk3588 = "${DEPLOY_DIR_IMAGE}/usbplug-rk3588.bin"
-RK_USBPLUG:rk3576 = "${WORKDIR}/usbplug-build/usbplug.bin"
+# The v5-era binman still imports pkg_resources (dropped in newer trees).
+DEPENDS:append = " parted-native python3-setuptools-native"
 
+# Board files live in the v5 devicetree-rebasing layout: the SoC dts goes to
+# dts/upstream and the -u-boot.dtsi overlay is picked up automatically from
+# arch/arm/dts by file-name match.
 do_configure:prepend() {
     install -Dm0644 ${UNPACKDIR}/${MACHINE}_defconfig \
         ${S}/configs/${UBOOT_MACHINE}
+    install -Dm0644 ${UNPACKDIR}/${MACHINE}-usbplug_defconfig \
+        ${S}/configs/${MACHINE}-usbplug_defconfig
     install -Dm0644 ${UNPACKDIR}/${RK_SOC_FAMILY}-${MACHINE}.dts \
-        ${S}/arch/arm/dts/${RK_SOC_FAMILY}-${MACHINE}.dts
+        ${S}/dts/upstream/src/arm64/rockchip/${RK_SOC_FAMILY}-${MACHINE}.dts
+    install -Dm0644 ${UNPACKDIR}/${RK_SOC_FAMILY}-${MACHINE}-u-boot.dtsi \
+        ${S}/arch/arm/dts/${RK_SOC_FAMILY}-${MACHINE}-u-boot.dtsi
     if [ -n "${UBOOT_EXTRA_CONFIG}" ] && [ -f "${UBOOT_EXTRA_CONFIG}" ]; then
         cat "${UBOOT_EXTRA_CONFIG}" >> ${S}/configs/${UBOOT_MACHINE}
     fi
+    if [ -f "${UNPACKDIR}/rk3588-maskrom.ini" ]; then
+        install -Dm0644 ${UNPACKDIR}/rk3588-maskrom.ini ${B}/rk3588-maskrom.ini
+    fi
 }
 
-do_compile:append() {
-    install -d ${B}/arch/arm/mach-rockchip
-    ln -sf ${S}/arch/arm/mach-rockchip/fit_nodes.sh \
-        ${B}/arch/arm/mach-rockchip/fit_nodes.sh
-    ln -sf ${S}/arch/arm/mach-rockchip/fit_args.sh \
-        ${B}/arch/arm/mach-rockchip/fit_args.sh
-    ln -sf ${S}/arch/arm/mach-rockchip/decode_bl31.py \
-        ${B}/arch/arm/mach-rockchip/decode_bl31.py
-
-    # make_fit_atf.sh is a vendor script: decode_bl31.py looks specifically
-    # for ./bl31.elf and fit_nodes.sh includes ./tee.bin.  BL31 alone is not
-    # sufficient when the generator is called directly from this recipe.
-    install -Dm0644 "${BL31}" ${B}/bl31.elf
-    install -Dm0644 "${RK_TEE}" ${B}/tee.bin
-    cd ${B}
-    srctree=. ${S}/arch/arm/mach-rockchip/make_fit_atf.sh \
-        -t 0x08400000 > ${B}/u-boot.its
-    ${B}/tools/mkimage -f ${B}/u-boot.its -E ${B}/u-boot.itb
-}
-
-# RK3588: the source-built tpl/u-boot-tpl.bin is a ~1KB version-string
-# stub with no DDR init.  Rockchip's own make.sh takes the TPL stage
-# (FlashData) from the rkbin DDR blob; use the same here or the bootrom
-# jumps into a stub that only prints a banner and hangs before DDR
-# training.  The RKSD idbloader has two segments (DDR blob + SPL).
-do_compile:append:rk3588() {
-    ${B}/tools/mkimage -n rk3588 -T rksd \
-        -d ${DEPLOY_DIR_IMAGE}/ddr-rk3588.bin:${B}/spl/u-boot-spl.bin \
-        ${B}/idbloader.img
-}
-# Rebuild the maskrom usbplug (CODE472) in a separate output directory:
-# rockchip-usbplug_defconfig + configs/rk3576-usbplug.config, then the
-# board fragment (UFS off, ZBIT NOR on) appended so its values win the
-# olddefconfig pass.  ARCH=arm covers armv8 in this U-Boot generation.
-# The -Werror strip mirrors the Seeed build: the plug sources
-# predate the Wrynose host GCC.  sed is naturally idempotent, and the
-# relaxation also applies to this tree's main build (harmless).
-do_compile:append:rk3576() {
-    USBPLUG_BUILD=${WORKDIR}/usbplug-build
-    mkdir -p ${USBPLUG_BUILD}
-    oe_runmake -C ${S} O=${USBPLUG_BUILD} ARCH=arm rockchip-usbplug_defconfig
-    cat ${S}/configs/rk3576-usbplug.config \
-        ${UNPACKDIR}/rk3576-usbplug-board.config >> ${USBPLUG_BUILD}/.config
-    oe_runmake -C ${S} O=${USBPLUG_BUILD} ARCH=arm olddefconfig
-    # Strip the standalone -Werror (the plug sources predate the Wrynose
-    # host GCC; same relaxation Seeed's build applies).  The patterns anchor
-    # on end-of-line/trailing-space so -Werror=date-time survives intact.
+do_compile:prepend() {
+    # Tree-wide -Werror strip: the vendor SPL carries warnings the validated
+    # reference build strips too; keep -Werror=date-time intact.
     sed -i -e 's/[[:space:]]*-Werror[[:space:]]*$//' \
         -e 's/[[:space:]]*-Werror[[:space:]]/ /g' \
         ${S}/Makefile ${S}/scripts/Makefile.build
+}
+
+# Source-built maskrom usbplug: the prebuilt blobs lack the board NOR
+# (ZBIT JEDEC ids) support.
+build_usbplug() {
+    USBPLUG_BUILD=${WORKDIR}/usbplug-build
+    mkdir -p ${USBPLUG_BUILD}
+    oe_runmake -C ${S} O=${USBPLUG_BUILD} ARCH=arm ${MACHINE}-usbplug_defconfig
+    oe_runmake -C ${S} O=${USBPLUG_BUILD} ARCH=arm olddefconfig
     oe_runmake -C ${S} O=${USBPLUG_BUILD} ARCH=arm
     [ -f "${RK_USBPLUG}" ] || bbfatal "usbplug build did not produce ${RK_USBPLUG}"
 }
 
-# Build the Rockchip Maskrom download loader from the same SDK blobs and
-# SPL used above.  This is deliberately separate from idbloader.img:
-# rkdeveloptool db consumes the boot_merger format, while SD/eMMC/SPI
-# boot consumes the RKSD idbloader format.  All placeholder substitution
-# happens in the single sed pass (common DDR/USBPLUG/SPL plus the SoC
-# boost entry) BEFORE boot_merger consumes the ini.
-build_maskrom_loader() {
-    install -Dm0644 ${UNPACKDIR}/${RK_SOC_FAMILY}-maskrom.ini ${B}/${RK_SOC_FAMILY}-maskrom.ini
-    sed -i \
-        -e "s|__DDR_PATH__|${DEPLOY_DIR_IMAGE}/ddr-${RK_SOC_FAMILY}.bin|g" \
-        -e "s|__USBPLUG_PATH__|${RK_USBPLUG}|g" \
-        -e "s|__SPL_PATH__|${B}/spl/u-boot-spl.bin|g" \
-        ${B}/${RK_SOC_FAMILY}-maskrom.ini
-    # The RK3576 maskrom .ini carries a fourth placeholder for the boost
-    # segment (SRAM) of the three-segment NEWIDB loader; the RK3588
-    # template has no such entry, so the substitution is a no-op there.
-    if grep -q __BOOST_PATH__ ${B}/${RK_SOC_FAMILY}-maskrom.ini; then
-        sed -i "s|__BOOST_PATH__|${DEPLOY_DIR_IMAGE}/boost-${RK_SOC_FAMILY}.bin|g" \
-            ${B}/${RK_SOC_FAMILY}-maskrom.ini
-    fi
-    if [ ! -x "${RK_BOOT_MERGER}" ]; then
-        bbfatal "Missing ${RK_SOC_FAMILY} boot_merger: ${RK_BOOT_MERGER}"
-    fi
-    (cd ${B} && "${RK_BOOT_MERGER}" ${B}/${RK_SOC_FAMILY}-maskrom.ini)
-    install -Dm0644 ${B}/${RK_SOC_FAMILY}_spl_loader.bin ${B}/spl_loader_maskrom.bin
-}
-do_compile:append:rk3588() {
-    build_maskrom_loader
-}
-do_compile:append:rk3576() {
-    build_maskrom_loader
-    # Storage-layout idblock from the same boot_merger run doubles as the
-    # idbloader that gets written at sector 64 (see the function header).
-    install -Dm0644 ${B}/rk3576_idblock.img ${B}/idbloader.img
-}
-# Assemble the SPI-NOR loader image using the same layout used by the
-# Seeed integration (identical partition map for RK3576 and
-# RK3588): GPT metadata plus idbloader at sector 64 and the U-Boot FIT
-# at sector 16384. Keep this as an independent deployable artifact.
-do_compile:append() {
+# Production parted-GPT SPI image: idbloader at sector 64, FIT at sector
+# 16384, same map as seeed-rockchip-sd.wks.  Must run after the per-SoC
+# loader step.
+build_spi_image() {
     truncate -s 16M ${B}/rkspi_loader.img
     ${STAGING_SBINDIR_NATIVE}/parted -s ${B}/rkspi_loader.img mklabel gpt
     ${STAGING_SBINDIR_NATIVE}/parted -s ${B}/rkspi_loader.img unit s mkpart idbloader 64 7167
@@ -164,10 +99,60 @@ do_compile:append() {
     dd if=${B}/u-boot.itb of=${B}/rkspi_loader.img bs=512 seek=16384 conv=notrunc
 }
 
-DEPENDS:append = " parted-native"
+# RK3576: three-segment NEWIDB loader (boost + DDR + SPL) via the official
+# RKBOOT ini; one boot_merger run yields idbloader.img and the maskrom loader.
+build_rk3576_loader() {
+    if [ ! -x "${RK_BOOT_MERGER}" ]; then
+        bbfatal "Missing rk3576 boot_merger: ${RK_BOOT_MERGER}"
+    fi
+    install -Dm0644 ${DEPLOY_DIR_IMAGE}/RK3576MINIALL_V5.ini ${B}/rk3576-v5.ini
+    sed -i \
+        -e "s|FlashBoost=.*$|FlashBoost=${DEPLOY_DIR_IMAGE}/boost-rk3576.bin|" \
+        -e "s|FlashData=.*$|FlashData=${ROCKCHIP_TPL}|" \
+        -e "s|FlashBoot=.*$|FlashBoot=${B}/spl/u-boot-spl.bin|" \
+        -e "s|Path1=.*rk3576_ddr.*$|Path1=${ROCKCHIP_TPL}|" \
+        -e "s|Path1=.*rk3576_usbplug.*$|Path1=${RK_USBPLUG}|" \
+        -e "s|^PATH=.*$|PATH=spl_loader_maskrom.bin|" \
+        -e "s|^IDB_PATH=.*$|IDB_PATH=idbloader.img|" \
+        ${B}/rk3576-v5.ini
+    cp ${RK_BOOT_MERGER} ${B}/boot_merger
+    (cd ${B} && ./boot_merger rk3576-v5.ini)
+    [ -f ${B}/idbloader.img ] || bbfatal "boot_merger produced no idbloader.img"
+    [ -f ${B}/spl_loader_maskrom.bin ] || bbfatal "boot_merger produced no spl_loader_maskrom.bin"
+}
+
+# RK3588: idbloader via mkimage rksd (DDR blob + SPL; the ini has no
+# CREATE_IDB), maskrom loader via the boot_merger ini template.
+build_rk3588_loader() {
+    ${B}/tools/mkimage -n rk3588 -T rksd \
+        -d ${ROCKCHIP_TPL}:${B}/spl/u-boot-spl.bin \
+        ${B}/idbloader.img
+    if [ ! -x "${RK_BOOT_MERGER}" ]; then
+        bbfatal "Missing rk3588 boot_merger: ${RK_BOOT_MERGER}"
+    fi
+    sed -i \
+        -e "s|__DDR_PATH__|${ROCKCHIP_TPL}|g" \
+        -e "s|__USBPLUG_PATH__|${RK_USBPLUG}|g" \
+        -e "s|__SPL_PATH__|${B}/spl/u-boot-spl.bin|g" \
+        ${B}/rk3588-maskrom.ini
+    cp ${RK_BOOT_MERGER} ${B}/boot_merger
+    (cd ${B} && ./boot_merger rk3588-maskrom.ini)
+    install -Dm0644 ${B}/rk3588_spl_loader.bin ${B}/spl_loader_maskrom.bin
+}
+
+do_compile:append:rk3576() {
+    build_usbplug
+    build_rk3576_loader
+    build_spi_image
+}
+
+do_compile:append:rk3588() {
+    build_usbplug
+    build_rk3588_loader
+    build_spi_image
+}
+
 do_deploy:append() {
-    install -m0644 ${B}/${RK_SOC_FAMILY}_spl_loader.bin \
-        ${DEPLOY_DIR_IMAGE}/${RK_SOC_FAMILY}_spl_loader.bin
     install -m0644 ${B}/spl_loader_maskrom.bin \
         ${DEPLOY_DIR_IMAGE}/spl_loader_maskrom.bin
     install -m0644 ${B}/rkspi_loader.img \
