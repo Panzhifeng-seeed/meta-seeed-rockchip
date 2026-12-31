@@ -22,7 +22,7 @@ RDEPENDS:${PN} += "libdrm"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
-PACKAGES:append = " ${PN}-server ${PN}-iqfiles"
+PACKAGE_BEFORE_PN = "${PN}-server ${PN}-iqfiles"
 RDEPENDS:${PN}-server = "${PN}"
 
 # Both SoC variants are pinned by hash; do_install extracts the one the
@@ -76,6 +76,7 @@ do_install() {
 FILES:${PN}-server = " \
     ${bindir}/rkaiq_3A_server \
     ${systemd_system_unitdir}/rkaiq_3A.service \
+    ${nonarch_libdir}/systemd/system-preset/98-rockchip-rkaiq-server.preset \
 "
 FILES:${PN}-iqfiles = "${sysconfdir}/iqfiles/"
 FILES:${PN} = "${libdir} ${datadir}"
