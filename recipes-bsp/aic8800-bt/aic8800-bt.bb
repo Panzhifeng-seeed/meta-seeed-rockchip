@@ -60,4 +60,4 @@ FILES:${PN} += "${nonarch_base_libdir}/modules-load.d"
 # aic8800_btlpm ships in aic8800-driver (no modalias, must be loaded by
 # modules-load.d); hciattach ships in the bluez5 main package (PACKAGECONFIG
 # "tools"+"deprecated"; meta-balena only splits *test/btmon/l2ping/mpris-proxy out).
-RDEPENDS:${PN} += "aic8800-driver bluez5"
+RDEPENDS:${PN} += "aic8800-driver bluez5 coreutils grep"
