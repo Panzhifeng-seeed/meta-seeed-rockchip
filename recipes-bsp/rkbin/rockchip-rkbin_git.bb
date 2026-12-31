@@ -10,7 +10,7 @@ inherit deploy
 SRC_URI = "git://github.com/rockchip-linux/rkbin.git;protocol=https;nobranch=1"
 SRCREV = "3e288fe814e059dd06833495f845cab04ac20a5c"
 
-PROVIDES += "trusted-firmware-a optee-os"
+PROVIDES += "trusted-firmware-a"
 INHIBIT_DEFAULT_DEPS = "1"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 COMPATIBLE_MACHINE = "^recomputer-"

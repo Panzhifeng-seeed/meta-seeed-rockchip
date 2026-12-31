@@ -15,7 +15,7 @@ bootloader --ptable gpt
 # the layer's u-boot recipe).
 part --source rawcopy --sourceparams="file=idbloader.img" --align 32 --no-table
 
-# U-Boot proper: FIT image with BL31/TEE.  The 8 MiB gap up to the rootfs
+# U-Boot proper: FIT image with BL31.  The 8 MiB gap up to the rootfs
 # partition leaves ample room for the FIT and its future growth.
 part --source rawcopy --sourceparams="file=u-boot.itb" --offset 8M --no-table
 
